@@ -15,6 +15,7 @@ import { PrismaModule } from './modules/prisma/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { CategoriesModule } from './modules/categories/categories.module';
+import { SavedPlacesModule } from './modules/saved-places/saved-places.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { CategoriesModule } from './modules/categories/categories.module';
     AuthModule,
     UsersModule,
     CategoriesModule,
+    SavedPlacesModule,
   ],
   providers: [
     // Order matters (SKILL.md section 5): routes are private unless @Public().
