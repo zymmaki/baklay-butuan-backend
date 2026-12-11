@@ -14,6 +14,7 @@ import { HealthModule } from './modules/health/health.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
+import { CategoriesModule } from './modules/categories/categories.module';
 import { SavedPlacesModule } from './modules/saved-places/saved-places.module';
 
 @Module({
@@ -32,6 +33,7 @@ import { SavedPlacesModule } from './modules/saved-places/saved-places.module';
     StorageModule,
     AuthModule,
     UsersModule,
+    CategoriesModule,
     SavedPlacesModule,
   ],
   providers: [
