@@ -1,0 +1,11 @@
+// Prisma ORM 7. Connection URLs live in prisma.config.ts, never in this file.
+// Models are added in build step 2 (SKILL.md section 4.3).
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}

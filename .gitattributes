@@ -1,0 +1,2 @@
+# Same line endings (LF) for every developer and OS; avoids whole-file diffs
+* text=auto eol=lf
