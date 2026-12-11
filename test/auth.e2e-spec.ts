@@ -14,8 +14,8 @@ import {
 } from './utils/auth';
 import { createTestApp } from './utils/test-app';
 
-// Step 4 "done when" (SKILL.md section 14). Uses 9 of the 10 /auth/* requests
-// per minute this app instance allows.
+// Step 4 "done when" (SKILL.md section 14) and V02, V04. Uses 9 of the 10
+// /auth/* requests per minute this app instance allows.
 describe('Auth (e2e)', () => {
   let app: INestApplication<App>;
   const created: string[] = [];
@@ -130,5 +130,71 @@ describe('Auth (e2e)', () => {
       .set(authHeader(access_token))
       .expect(200);
     expect((me.body as UserJson).is_admin).toBe(true);
+  });
+});
+
+// Data Validation rows V01, V03, V05, V06 (SKILL.md section 7.7). A separate
+// app instance gets its own /auth/* throttle budget (10 per minute).
+describe('Auth data validation (e2e)', () => {
+  let app: INestApplication<App>;
+  const created: string[] = [];
+
+  beforeAll(async () => {
+    app = await createTestApp();
+  });
+
+  afterAll(async () => {
+    await app
+      .get(PrismaService)
+      .user.deleteMany({ where: { email: { in: created } } });
+    await app.close();
+  });
+
+  const register = (body: Record<string, unknown>) =>
+    request(app.getHttpServer()).post('/api/auth/register').send(body);
+
+  it('V01: 400 for a malformed email', async () => {
+    const res = await register({
+      full_name: 'Bad Email',
+      email: 'not-an-email',
+      password: TEST_PASSWORD,
+    }).expect(400);
+    expect(res.body).toMatchObject({
+      status_code: 400,
+      message: expect.any(Array) as unknown,
+    });
+  });
+
+  it('V03: 400 for a password shorter than 8 characters', async () => {
+    await register({
+      full_name: 'Short Password',
+      email: uniqueEmail('b', 'v03'),
+      password: 'short',
+    }).expect(400);
+  });
+
+  it('V05: 400 for role "admin"', async () => {
+    await register({
+      full_name: 'Wants Admin',
+      email: uniqueEmail('b', 'v05'),
+      password: TEST_PASSWORD,
+      role: 'admin',
+    }).expect(400);
+  });
+
+  it('V06: 201 with is_admin in the body ignored', async () => {
+    const email = uniqueEmail('b', 'v06');
+    created.push(email);
+    const res = await register({
+      full_name: 'Sneaky',
+      email,
+      password: TEST_PASSWORD,
+      is_admin: true,
+    }).expect(201);
+    expect((res.body as { user: UserJson }).user).toMatchObject({
+      email,
+      role: 'client',
+      is_admin: false,
+    });
   });
 });
