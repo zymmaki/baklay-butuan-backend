@@ -33,9 +33,6 @@ interface ListJson {
   meta: { page: number; limit: number; total: number; total_pages: number };
 }
 
-// Four bcrypt (cost 12) auth calls plus a remote database exceed jest's 5 s default.
-jest.setTimeout(60_000);
-
 describe('Establishments (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
