@@ -16,6 +16,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -37,6 +38,7 @@ import { InquiriesService } from './inquiries.service';
 
 /** POST on inquiries and messages: 20 per minute per IP (SKILL.md section 6.3). */
 const POST_THROTTLE = { default: { limit: 20, ttl: 60_000 } };
+const POST_THROTTLE_DOC = { description: 'More than 20 requests per minute' };
 
 /** Nested create route: lives here, in the child module (SKILL.md section 3.3). */
 @ApiTags('inquiries')
@@ -49,6 +51,7 @@ export class EstablishmentInquiriesController {
   @Post(':establishment_id/inquiries')
   @Roles(Role.Client)
   @Throttle(POST_THROTTLE)
+  @ApiTooManyRequestsResponse(POST_THROTTLE_DOC)
   @ApiCreatedResponse({
     type: Inquiry,
     description: 'Created with its first message',
@@ -114,6 +117,7 @@ export class InquiriesController {
 
   @Post(':inquiry_id/messages')
   @Throttle(POST_THROTTLE)
+  @ApiTooManyRequestsResponse(POST_THROTTLE_DOC)
   @ApiCreatedResponse({ type: InquiryMessage })
   @ApiForbiddenResponse({ description: 'Not a participant of this inquiry' })
   @ApiNotFoundResponse({ description: 'Inquiry not found' })
