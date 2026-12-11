@@ -7,9 +7,13 @@ import {
   serveUploadsOptions,
   StorageModule,
 } from './common/storage/storage.module';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
 import { envValidationSchema } from './config/env.validation';
 import { HealthModule } from './modules/health/health.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { UsersModule } from './modules/users/users.module';
 
 @Module({
   imports: [
@@ -25,9 +29,13 @@ import { PrismaModule } from './modules/prisma/prisma.module';
       useFactory: serveUploadsOptions, // /uploads, only when STORAGE_DRIVER=local
     }),
     StorageModule,
+    AuthModule,
+    UsersModule,
   ],
   providers: [
-    // Step 4 adds JwtAuthGuard and RolesGuard before this one (SKILL.md section 5).
+    // Order matters (SKILL.md section 5): routes are private unless @Public().
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
 })

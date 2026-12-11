@@ -5,9 +5,10 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
+import { Public } from '../../common/decorators/public.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 
-// Step 4 adds @Public() here when the global JwtAuthGuard arrives.
+@Public()
 @ApiTags('health')
 @Controller('health')
 export class HealthController {
