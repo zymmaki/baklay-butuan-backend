@@ -16,6 +16,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { SavedPlacesModule } from './modules/saved-places/saved-places.module';
+import { BookingsModule } from './modules/bookings/bookings.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { SavedPlacesModule } from './modules/saved-places/saved-places.module';
     UsersModule,
     CategoriesModule,
     SavedPlacesModule,
+    BookingsModule,
   ],
   providers: [
     // Order matters (SKILL.md section 5): routes are private unless @Public().
