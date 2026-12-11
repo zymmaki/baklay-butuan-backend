@@ -1,5 +1,4 @@
 // Prisma ORM 7. Connection URLs live in prisma.config.ts, never in this file.
-// Models are added in build step 2 (SKILL.md section 4.3).
 generator client {
   provider     = "prisma-client"
   output       = "../src/generated/prisma"
@@ -8,4 +7,178 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+enum UserRole {
+  client
+  establishment
+
+  @@map("user_role")
+}
+
+enum BookingStatus {
+  pending
+  confirmed
+  declined
+  cancelled
+  completed
+
+  @@map("booking_status")
+}
+
+enum InquiryStatus {
+  open
+  closed
+
+  @@map("inquiry_status")
+}
+
+model User {
+  user_id       Int      @id @default(autoincrement())
+  full_name     String   @db.VarChar(150)
+  email         String   @unique @db.VarChar(255)
+  password_hash String   @db.VarChar(255)
+  role          UserRole @default(client)
+  profile_photo String?  @db.VarChar(500)
+  created_at    DateTime @default(now()) @db.Timestamp(6)
+
+  establishments   Establishment[]
+  reviews          Review[]
+  saved_places     SavedPlace[]
+  bookings         Booking[]
+  inquiries        Inquiry[]
+  inquiry_messages InquiryMessage[]
+
+  @@map("users")
+}
+
+model Category {
+  category_id   Int     @id @default(autoincrement())
+  category_name String  @db.VarChar(100)
+  description   String? @db.Text
+
+  establishments Establishment[]
+
+  @@map("categories")
+}
+
+model Establishment {
+  establishment_id   Int      @id @default(autoincrement())
+  category_id        Int
+  owner_user_id      Int
+  establishment_name String   @db.VarChar(200)
+  description        String?  @db.Text
+  address            String   @db.VarChar(255)
+  contact_number     String?  @db.VarChar(30)
+  opening_hours      String?  @db.VarChar(255)
+  cover_photo        String?  @db.VarChar(500)
+  created_at         DateTime @default(now()) @db.Timestamp(6)
+
+  category     Category     @relation(fields: [category_id], references: [category_id], onDelete: Restrict, onUpdate: NoAction)
+  owner        User         @relation(fields: [owner_user_id], references: [user_id], onDelete: Restrict, onUpdate: NoAction)
+  reviews      Review[]
+  saved_places SavedPlace[]
+  bookings     Booking[]
+  inquiries    Inquiry[]
+
+  @@index([category_id], map: "idx_establishments_category")
+  @@index([owner_user_id], map: "idx_establishments_owner")
+  @@map("establishments")
+}
+
+model Review {
+  review_id        Int      @id @default(autoincrement())
+  user_id          Int
+  establishment_id Int
+  rating           Int
+  review_title     String   @db.VarChar(150)
+  review_text      String   @db.Text
+  created_at       DateTime @default(now()) @db.Timestamp(6)
+
+  user          User          @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+  establishment Establishment @relation(fields: [establishment_id], references: [establishment_id], onDelete: Cascade, onUpdate: NoAction)
+  photos        ReviewPhoto[]
+
+  @@unique([user_id, establishment_id])
+  @@index([establishment_id, created_at(sort: Desc)], map: "idx_reviews_establishment")
+  @@map("reviews")
+}
+
+model ReviewPhoto {
+  photo_id    Int      @id @default(autoincrement())
+  review_id   Int
+  photo_url   String   @db.VarChar(500)
+  uploaded_at DateTime @default(now()) @db.Timestamp(6)
+
+  review Review @relation(fields: [review_id], references: [review_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([review_id], map: "idx_review_photos_review")
+  @@map("review_photos")
+}
+
+model SavedPlace {
+  saved_place_id   Int       @id @default(autoincrement())
+  user_id          Int
+  establishment_id Int
+  saved_at         DateTime  @default(now()) @db.Timestamp(6)
+  visited_at       DateTime? @db.Timestamp(6)
+
+  user          User          @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+  establishment Establishment @relation(fields: [establishment_id], references: [establishment_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, establishment_id])
+  @@map("saved_places")
+}
+
+model Booking {
+  booking_id       Int           @id @default(autoincrement())
+  user_id          Int
+  establishment_id Int
+  booking_date     DateTime      @db.Date
+  booking_time     DateTime?     @db.Time(0)
+  end_date         DateTime?     @db.Date
+  party_size       Int
+  special_request  String?       @db.VarChar(500)
+  status           BookingStatus @default(pending)
+  created_at       DateTime      @default(now()) @db.Timestamp(6)
+
+  user          User          @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+  establishment Establishment @relation(fields: [establishment_id], references: [establishment_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id, booking_date(sort: Desc)], map: "idx_bookings_user")
+  @@index([establishment_id, booking_date], map: "idx_bookings_establishment")
+  @@map("bookings")
+}
+
+model Inquiry {
+  inquiry_id       Int           @id @default(autoincrement())
+  user_id          Int
+  establishment_id Int
+  subject          String        @db.VarChar(150)
+  status           InquiryStatus @default(open)
+  created_at       DateTime      @default(now()) @db.Timestamp(6)
+
+  user          User             @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+  establishment Establishment    @relation(fields: [establishment_id], references: [establishment_id], onDelete: Cascade, onUpdate: NoAction)
+  messages      InquiryMessage[]
+
+  @@index([user_id], map: "idx_inquiries_user")
+  @@index([establishment_id], map: "idx_inquiries_establishment")
+  @@map("inquiries")
+}
+
+model InquiryMessage {
+  message_id   Int       @id @default(autoincrement())
+  inquiry_id   Int
+  sender_id    Int
+  message_text String    @db.Text
+  read_at      DateTime? @db.Timestamp(6)
+  created_at   DateTime  @default(now()) @db.Timestamp(6)
+
+  inquiry Inquiry @relation(fields: [inquiry_id], references: [inquiry_id], onDelete: Cascade, onUpdate: NoAction)
+  sender  User    @relation(fields: [sender_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([inquiry_id, message_id], map: "idx_inquiry_messages_inquiry")
+  @@index([sender_id], map: "idx_inquiry_messages_sender")
+  @@map("inquiry_messages")
 }
