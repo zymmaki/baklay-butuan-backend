@@ -15,6 +15,7 @@ import { PrismaModule } from './modules/prisma/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { CategoriesModule } from './modules/categories/categories.module';
+import { EstablishmentsModule } from './modules/establishments/establishments.module';
 import { SavedPlacesModule } from './modules/saved-places/saved-places.module';
 import { BookingsModule } from './modules/bookings/bookings.module';
 import { InquiriesModule } from './modules/inquiries/inquiries.module';
@@ -36,6 +37,7 @@ import { InquiriesModule } from './modules/inquiries/inquiries.module';
     AuthModule,
     UsersModule,
     CategoriesModule,
+    EstablishmentsModule,
     SavedPlacesModule,
     BookingsModule,
     InquiriesModule,
