@@ -15,9 +15,8 @@ export class PrismaService
       connectionString,
       ...(isLocal ? {} : { ssl: { rejectUnauthorized: false } }), // Supabase TLS shortcut
     });
-    // Step 2 adds the global omit once the User model exists:
-    // super({ adapter, omit: { user: { password_hash: true } } });
-    super({ adapter });
+    // Global omit: password_hash never leaves the DB unless a query opts back in.
+    super({ adapter, omit: { user: { password_hash: true } } });
   }
 
   async onModuleInit() {
