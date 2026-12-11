@@ -19,6 +19,7 @@ import { EstablishmentsModule } from './modules/establishments/establishments.mo
 import { SavedPlacesModule } from './modules/saved-places/saved-places.module';
 import { BookingsModule } from './modules/bookings/bookings.module';
 import { InquiriesModule } from './modules/inquiries/inquiries.module';
+import { ReviewsModule } from './modules/reviews/reviews.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { InquiriesModule } from './modules/inquiries/inquiries.module';
     SavedPlacesModule,
     BookingsModule,
     InquiriesModule,
+    ReviewsModule,
   ],
   providers: [
     // Order matters (SKILL.md section 5): routes are private unless @Public().
