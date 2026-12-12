@@ -1,0 +1,3510 @@
+{
+  "info": {
+    "name": "Baklay Butuan API — Dev B (auth, users, saved places, bookings, inquiries)",
+    "description": "Dev B's Postman requests for step 13 (SKILL.md sections 14 and 16).\n\nRun the whole collection in order with the Collection Runner against baklay-dev only.\nBefore running: `npm run db:seed` (categories and admin account) and `npm run start:dev`.\nSet `admin_email` to the first address in your ADMIN_EMAILS if it is not admin@example.com.\nPOST /auth/register is throttled at 10 per minute per IP and the collection uses 9, so wait a minute between runs.\nEvery account it creates is tagged b.pm.*@example.com and deleted by the Cleanup folder.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Setup",
+      "description": "Creates this run's accounts and one listing. Run the collection top to bottom.",
+      "item": [
+        {
+          "name": "Health (sets run variables)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const run = Date.now() + '.' + Math.random().toString(36).slice(2, 6);",
+                  "pm.collectionVariables.set('run_id', run);",
+                  "pm.collectionVariables.set('client_email', 'b.pm.client.' + run + '@example.com');",
+                  "pm.collectionVariables.set('other_client_email', 'b.pm.other.' + run + '@example.com');",
+                  "pm.collectionVariables.set('owner_email', 'b.pm.owner.' + run + '@example.com');",
+                  "const iso = (d) => d.toISOString().slice(0, 10);",
+                  "// Asia/Manila is UTC+8 with no DST; avoids Intl, which the runner sandbox may lack.",
+                  "const today = iso(new Date(Date.now() + 8 * 60 * 60 * 1000));",
+                  "const plus = (n) => { const d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return iso(d); };",
+                  "pm.collectionVariables.set('today', today);",
+                  "pm.collectionVariables.set('yesterday', plus(-1));",
+                  "pm.collectionVariables.set('plus3', plus(3));",
+                  "pm.collectionVariables.set('plus4', plus(4));",
+                  "pm.collectionVariables.set('plus5', plus(5));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status ok', () => pm.expect(pm.response.json()).to.eql({ status: 'ok' }));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Register client",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.collectionVariables.set('client_token', b.access_token);",
+                  "pm.collectionVariables.set('client_id', b.user.user_id);",
+                  "pm.test('role client, not admin', () => { pm.expect(b.user.role).to.eql('client'); pm.expect(b.user.is_admin).to.eql(false); });",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"B Postman Client\",\n  \"email\": \"{{client_email}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Register other client",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('other_client_token', pm.response.json().access_token);",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"B Postman Other\",\n  \"email\": \"{{other_client_email}}\",\n  \"password\": \"{{password}}\",\n  \"role\": \"client\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Register establishment account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.collectionVariables.set('owner_token', b.access_token);",
+                  "pm.test('role establishment', () => pm.expect(b.user.role).to.eql('establishment'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"B Postman Owner\",\n  \"email\": \"{{owner_email}}\",\n  \"password\": \"{{password}}\",\n  \"role\": \"establishment\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Pick a category",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const cats = pm.response.json();",
+                  "pm.test('at least one category (run npm run db:seed)', () => pm.expect(cats.length).to.be.above(0));",
+                  "pm.collectionVariables.set('category_id', cats[0].category_id);",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/categories",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "categories"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Owner creates a \"B test\" listing",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('establishment_id', pm.response.json().establishment_id);",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/establishments",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "establishments"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category_id\": {{category_id}},\n  \"establishment_name\": \"B test Postman {{run_id}}\",\n  \"address\": \"Sample address, Butuan City\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Auth",
+      "description": "POST /auth/login, GET /auth/me.",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('returns a token', () => pm.expect(pm.response.json().access_token).to.be.a('string'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{client_email}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login with wrong password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('generic message', () => pm.expect(pm.response.json().message).to.eql('Invalid email or password'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{client_email}}\",\n  \"password\": \"wrong-password\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Me",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('own email', () => pm.expect(pm.response.json().email).to.eql(pm.collectionVariables.get('client_email')));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Me without token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Users (self)",
+      "description": "GET/PATCH /users/me, PATCH /users/me/password, POST /users/me/profile-photo. Image uploads need a local file; test a real upload by hand.",
+      "item": [
+        {
+          "name": "Get profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/users/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update full_name (email ignored)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('name changed, email not', () => { pm.expect(b.full_name).to.eql('B Postman Client Renamed'); pm.expect(b.email).to.eql(pm.collectionVariables.get('client_email')); });",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"B Postman Client Renamed\",\n  \"email\": \"ignored@example.com\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Change password with wrong current password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/me/password",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "me",
+                "password"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"not-my-password\",\n  \"new_password\": \"new-password-456\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Change password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/users/me/password",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "me",
+                "password"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"{{password}}\",\n  \"new_password\": \"{{password}}-2\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login with the new password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{client_email}}\",\n  \"password\": \"{{password}}-2\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Profile photo without a file",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/users/me/profile-photo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "me",
+                "profile-photo"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Saved places",
+      "description": "Save, list with status filter, mark visited, unsave.",
+      "item": [
+        {
+          "name": "Save a place",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.collectionVariables.set('saved_place_id', b.saved_place_id);",
+                  "pm.test('to visit, with EstablishmentSummary', () => { pm.expect(b.visited_at).to.eql(null); pm.expect(b.establishment.establishment_id).to.eql(Number(pm.collectionVariables.get('establishment_id'))); });",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/saved-places",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "saved-places"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"establishment_id\": {{establishment_id}}\n}"
+            }
+          }
+        },
+        {
+          "name": "List to_visit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('paginated, contains the place', () => { const b = pm.response.json(); pm.expect(b.meta.total).to.eql(1); pm.expect(b.data[0].saved_place_id).to.eql(Number(pm.collectionVariables.get('saved_place_id'))); });",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/saved-places?status=to_visit",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "saved-places"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "to_visit"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mark visited",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('visited_at set', () => pm.expect(pm.response.json().visited_at).to.be.a('string'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/saved-places/{{saved_place_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "saved-places",
+                "{{saved_place_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"visited\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "List visited",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('one visited place', () => pm.expect(pm.response.json().meta.total).to.eql(1));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/saved-places?status=visited",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "saved-places"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "visited"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Unmark visited",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('visited_at cleared', () => pm.expect(pm.response.json().visited_at).to.eql(null));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/saved-places/{{saved_place_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "saved-places",
+                "{{saved_place_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"visited\": false\n}"
+            }
+          }
+        },
+        {
+          "name": "Unsave",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/saved-places/{{saved_place_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "saved-places",
+                "{{saved_place_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Unsave again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/saved-places/{{saved_place_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "saved-places",
+                "{{saved_place_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Bookings",
+      "description": "Request → confirm → complete; completion marks the place visited.",
+      "item": [
+        {
+          "name": "Client books today",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.collectionVariables.set('booking_id', b.booking_id);",
+                  "pm.test('pending, owned by token user', () => { pm.expect(b.status).to.eql('pending'); pm.expect(b.user_id).to.eql(Number(pm.collectionVariables.get('client_id'))); });",
+                  "pm.test('client is a PublicAuthor', () => pm.expect(b.client).to.not.have.property('email'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"establishment_id\": {{establishment_id}},\n  \"booking_date\": \"{{today}}\",\n  \"booking_time\": \"18:30\",\n  \"party_size\": 4,\n  \"special_request\": \"Window table if possible\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Second active booking same place and date",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"establishment_id\": {{establishment_id}},\n  \"booking_date\": \"{{today}}\",\n  \"party_size\": 2\n}"
+            }
+          }
+        },
+        {
+          "name": "Client lists own bookings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('one booking', () => pm.expect(pm.response.json().meta.total).to.eql(1));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Owner lists bookings for the listing",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('sees the booking', () => pm.expect(pm.response.json().data[0].booking_id).to.eql(Number(pm.collectionVariables.get('booking_id'))));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings?establishment_id={{establishment_id}}&status=pending",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings"
+              ],
+              "query": [
+                {
+                  "key": "establishment_id",
+                  "value": "{{establishment_id}}"
+                },
+                {
+                  "key": "status",
+                  "value": "pending"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Booking detail (participant)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/{{booking_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "{{booking_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Owner confirms",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('confirmed', () => pm.expect(pm.response.json().status).to.eql('confirmed'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings/{{booking_id}}/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "{{booking_id}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"confirmed\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Owner completes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('completed', () => pm.expect(pm.response.json().status).to.eql('completed'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings/{{booking_id}}/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "{{booking_id}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"completed\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Completion marked the place visited",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('visited saved place exists', () => { pm.expect(b.meta.total).to.eql(1); pm.expect(b.data[0].visited_at).to.be.a('string'); });",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/saved-places?status=visited",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "saved-places"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "visited"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Inquiries",
+      "description": "Open a thread, reply, unread counts and read marks, close and reopen.",
+      "item": [
+        {
+          "name": "Client opens an inquiry",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.collectionVariables.set('inquiry_id', b.inquiry_id);",
+                  "pm.test('open, with first message', () => { pm.expect(b.status).to.eql('open'); pm.expect(b.last_message.message_text).to.include('walk-ins'); });",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/establishments/{{establishment_id}}/inquiries",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "establishments",
+                "{{establishment_id}}",
+                "inquiries"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"Do you accept walk-ins?\",\n  \"message_text\": \"Hello, do you accept walk-ins on weekends?\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Owner inbox shows unread_count 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('unread 1', () => pm.expect(pm.response.json().data[0].unread_count).to.eql(1));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/inquiries",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inquiries"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Owner reads messages",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('one message, not mine', () => { const b = pm.response.json(); pm.expect(b.data.length).to.eql(1); pm.expect(b.data[0].is_mine).to.eql(false); pm.expect(b.meta.has_more).to.eql(false); });",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/inquiries/{{inquiry_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inquiries",
+                "{{inquiry_id}}",
+                "messages"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Owner replies",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.collectionVariables.set('last_message_id', b.message_id);",
+                  "pm.test('is_mine', () => pm.expect(b.is_mine).to.eql(true));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/inquiries/{{inquiry_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inquiries",
+                "{{inquiry_id}}",
+                "messages"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message_text\": \"Yes, until 8 PM.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Client inbox shows unread_count 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('unread 1', () => pm.expect(pm.response.json().data[0].unread_count).to.eql(1));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/inquiries",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inquiries"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Client reads messages",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('two messages ascending', () => { const d = pm.response.json().data; pm.expect(d.length).to.eql(2); pm.expect(d[0].message_id).to.be.below(d[1].message_id); });",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/inquiries/{{inquiry_id}}/messages?after_message_id=0&limit=50",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inquiries",
+                "{{inquiry_id}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "after_message_id",
+                  "value": "0"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Client inbox shows unread_count 0",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('unread 0', () => pm.expect(pm.response.json().data[0].unread_count).to.eql(0));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/inquiries",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inquiries"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Poll after the last message",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('nothing new', () => pm.expect(pm.response.json().data).to.eql([]));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/inquiries/{{inquiry_id}}/messages?after_message_id={{last_message_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inquiries",
+                "{{inquiry_id}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "after_message_id",
+                  "value": "{{last_message_id}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Inquiry detail (participant)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/inquiries/{{inquiry_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inquiries",
+                "{{inquiry_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Data Validation (V01–V06, V25–V32)",
+      "description": "Dev B's rows of SKILL.md section 7.7, in the ErrorResponse shape.",
+      "item": [
+        {
+          "name": "V01 Email format",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('message is an array', () => pm.expect(pm.response.json().message).to.be.an('array'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"V01\",\n  \"email\": \"not-an-email\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "V02 Duplicate email (case-insensitive)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('upper_email', pm.collectionVariables.get('client_email').toUpperCase());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"V02\",\n  \"email\": \"{{upper_email}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "V03 Password length",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"V03\",\n  \"email\": \"b.pm.v03.{{run_id}}@example.com\",\n  \"password\": \"short\"\n}"
+            }
+          }
+        },
+        {
+          "name": "V04 Admin email cannot self-register",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"V04\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "V05 Role whitelist",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"V05\",\n  \"email\": \"b.pm.v05.{{run_id}}@example.com\",\n  \"password\": \"{{password}}\",\n  \"role\": \"admin\"\n}"
+            }
+          }
+        },
+        {
+          "name": "V06 Extra fields stripped",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.collectionVariables.set('v06_token', b.access_token);",
+                  "pm.test('is_admin ignored', () => pm.expect(b.user.is_admin).to.eql(false));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"V06\",\n  \"email\": \"b.pm.v06.{{run_id}}@example.com\",\n  \"password\": \"{{password}}\",\n  \"is_admin\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "V25 Duplicate save",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/saved-places",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "saved-places"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"establishment_id\": {{establishment_id}}\n}"
+            }
+          }
+        },
+        {
+          "name": "V26 Booking in the past",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"establishment_id\": {{establishment_id}},\n  \"booking_date\": \"{{yesterday}}\",\n  \"party_size\": 2\n}"
+            }
+          }
+        },
+        {
+          "name": "V27 Booking date format",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"establishment_id\": {{establishment_id}},\n  \"booking_date\": \"12/05/2026\",\n  \"party_size\": 2\n}"
+            }
+          }
+        },
+        {
+          "name": "V28 Party size",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"establishment_id\": {{establishment_id}},\n  \"booking_date\": \"{{plus3}}\",\n  \"party_size\": 0\n}"
+            }
+          }
+        },
+        {
+          "name": "V29 End before start",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"establishment_id\": {{establishment_id}},\n  \"booking_date\": \"{{plus5}}\",\n  \"end_date\": \"{{plus4}}\",\n  \"party_size\": 2\n}"
+            }
+          }
+        },
+        {
+          "name": "V30 Invalid transition (cancel a completed booking)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('names the transition', () => pm.expect(pm.response.json().message).to.eql('Cannot change a completed booking to cancelled'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings/{{booking_id}}/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "{{booking_id}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"cancelled\"\n}"
+            }
+          }
+        },
+        {
+          "name": "V31 setup: a new pending booking",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('pending_booking_id', pm.response.json().booking_id);",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"establishment_id\": {{establishment_id}},\n  \"booking_date\": \"{{plus3}}\",\n  \"party_size\": 2\n}"
+            }
+          }
+        },
+        {
+          "name": "V31 Wrong actor (client confirms)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings/{{pending_booking_id}}/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "{{pending_booking_id}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"confirmed\"\n}"
+            }
+          }
+        },
+        {
+          "name": "V32 setup: close the inquiry",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('closed', () => pm.expect(pm.response.json().status).to.eql('closed'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/inquiries/{{inquiry_id}}/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inquiries",
+                "{{inquiry_id}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"closed\"\n}"
+            }
+          }
+        },
+        {
+          "name": "V32 Closed inquiry",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/inquiries/{{inquiry_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inquiries",
+                "{{inquiry_id}}",
+                "messages"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message_text\": \"Are you still there?\"\n}"
+            }
+          }
+        },
+        {
+          "name": "V32 reopen allows posting again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/inquiries/{{inquiry_id}}/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inquiries",
+                "{{inquiry_id}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"open\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Authorization and error cases",
+      "description": "401 without a token, 403 wrong role or not a participant, 400 bad ids, 404 missing or dangling references.",
+      "item": [
+        {
+          "name": "Unauthenticated POST /bookings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"establishment_id\": {{establishment_id}},\n  \"booking_date\": \"{{plus3}}\",\n  \"party_size\": 2\n}"
+            }
+          }
+        },
+        {
+          "name": "Establishment account cannot save places",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/saved-places",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "saved-places"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"establishment_id\": {{establishment_id}}\n}"
+            }
+          }
+        },
+        {
+          "name": "Establishment account cannot book",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"establishment_id\": {{establishment_id}},\n  \"booking_date\": \"{{plus3}}\",\n  \"party_size\": 2\n}"
+            }
+          }
+        },
+        {
+          "name": "Establishment account cannot open inquiries",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/establishments/{{establishment_id}}/inquiries",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "establishments",
+                "{{establishment_id}}",
+                "inquiries"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"Hello there\",\n  \"message_text\": \"Test\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Non-participant booking detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/{{booking_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "{{booking_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{other_client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Non-participant inquiry detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/inquiries/{{inquiry_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inquiries",
+                "{{inquiry_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{other_client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Non-participant inquiry messages",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/inquiries/{{inquiry_id}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inquiries",
+                "{{inquiry_id}}",
+                "messages"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{other_client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Owner filters bookings by a listing that does not exist",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings?establishment_id=2000000000",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings"
+              ],
+              "query": [
+                {
+                  "key": "establishment_id",
+                  "value": "2000000000"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Non-integer booking id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/abc",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "abc"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Missing booking",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/2000000000",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "2000000000"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Missing inquiry",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/inquiries/2000000000",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inquiries",
+                "2000000000"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Dangling establishment_id on save",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/saved-places",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "saved-places"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"establishment_id\": 2000000000\n}"
+            }
+          }
+        },
+        {
+          "name": "Dangling establishment_id on booking",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"establishment_id\": 2000000000,\n  \"booking_date\": \"{{plus3}}\",\n  \"party_size\": 2\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Cleanup (delete account)",
+      "description": "Removes everything this run created through the API (SKILL.md section 19.8).",
+      "item": [
+        {
+          "name": "Establishment account with listings cannot delete itself",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/users/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Owner deletes the listing",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/establishments/{{establishment_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "establishments",
+                "{{establishment_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Establishment account deletes itself",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/users/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{owner_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Client deletes account (cascades)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/users/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Other client deletes account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/users/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{other_client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "V06 account deletes itself",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/users/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{v06_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Deleted account token stops working",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('ErrorResponse shape', () => pm.expect(pm.response.json()).to.include.keys('status_code', 'message', 'timestamp'));",
+                  "pm.test('never returns password_hash', () => pm.expect(pm.response.text()).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{client_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:3001/api"
+    },
+    {
+      "key": "admin_email",
+      "value": "admin@example.com"
+    },
+    {
+      "key": "password",
+      "value": "postman-password-123"
+    }
+  ]
+}
