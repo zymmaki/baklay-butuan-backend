@@ -61,7 +61,7 @@ Out of scope: payments, online payment for bookings, availability/capacity calen
 npm i @prisma/client@^7 @prisma/adapter-pg@^7 pg \
   @nestjs/config joi class-validator class-transformer \
   @nestjs/jwt @nestjs/passport passport passport-jwt bcrypt \
-  @nestjs/swagger @nestjs/throttler helmet @nestjs/serve-static @supabase/supabase-js file-type@16
+  @nestjs/swagger @nestjs/throttler helmet @nestjs/serve-static @supabase/supabase-js
 npm i -D prisma@^7 dotenv tsx @types/passport-jwt @types/bcrypt @types/multer
 ```
 
@@ -1214,7 +1214,7 @@ The ERD stores image locations as `VARCHAR(500)` URLs, so files live outside the
 - `AssetUrlService.toPublic(value)` passes `http(s)` values through unchanged and prefixes relative paths with `PUBLIC_BASE_URL`, so responses always carry absolute URLs.
 - **Reads never call Storage.** The row already holds the public URL, so returning a profile, listing, or review is one database query; the browser fetches the image itself. Storage is called only to upload or delete.
 - Allow JPEG, PNG, WebP; 5 MB per file; max 5 photos per review (count existing + incoming in the service).
-- The MIME type is client-declared. Verify magic bytes on the buffer before storing and reject mismatches (`file-type` v16; v17+ is ESM-only and does not load in this CommonJS project).
+- The MIME type is client-declared. Verify magic bytes on the buffer before storing and reject mismatches, with a small hand-written check of fixed byte positions (`detectImageMime` in `image-upload.options.ts`): JPEG `FF D8 FF`, PNG `89 50 4E 47 0D 0A 1A 0A`, WebP `RIFF` + 4 bytes + `WEBP`. Don't use the `file-type` package: v16 loops forever on a crafted file (GHSA-5v7r-6r5c-r473), which freezes the whole API, and v17+ is ESM-only and does not load in this CommonJS project.
 - Photo rows for one upload call are inserted in one transaction after all files are stored; if the insert fails, remove the stored files.
 - On delete (photo, review, establishment, replaced cover/profile photo, deleted account) collect the stored values first, delete the rows, then remove the objects best-effort; a missing file must never fail the request.
 
