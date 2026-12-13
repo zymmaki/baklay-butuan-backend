@@ -16,6 +16,8 @@ Two developers build this concurrently, each with their own Claude Code account,
 
 Shared files (`app.module.ts`, `prisma/seed.ts`, `package.json`, `package-lock.json`) follow SKILL.md section 19.3. `CLAUDE.md` and `SKILL.md` change only through their own reviewed pull request (section 19.9).
 
+**Final phase (from 2026-12-13).** All 13 build steps are merged. Dev A now does every remaining audit, check, and fix across the whole backend, Dev B's files included, on `a/` branches (`a/fix-<topic>`, `a/docs-<topic>`). Dev B only reviews and approves those pull requests. File ownership (rule 9, section 19.2) no longer limits Dev A; everything else in this file still applies. Details: SKILL.md section 19.10.
+
 ## Stack rules
 
 - NestJS 11 in strict TypeScript (CommonJS), Controller → Service → PrismaService. NestJS add-ons stay on NestJS 11-compatible majors (the latest ones need NestJS 12).
@@ -35,7 +37,7 @@ Shared files (`app.module.ts`, `prisma/seed.ts`, `package.json`, `package-lock.j
 6. Schema changes go through `prisma migrate` only, run by Dev A: `migrate dev` on `baklay-dev`, `migrate deploy` on production. Never `prisma db push` or `prisma migrate reset`.
 7. Build nothing from the out-of-scope list in SKILL.md section 1.
 8. When the spec is silent or contradicts itself, ask before choosing.
-9. Edit only files the current developer owns (section 19.2). Never build or change the other developer's step, module, or shared contract to unblock work: say what is needed from them instead.
+9. Edit only files the current developer owns (section 19.2). Never build or change the other developer's step, module, or shared contract to unblock work: say what is needed from them instead. In the final phase (above), Dev A may edit any file.
 
 ## Session protocol
 
@@ -44,14 +46,15 @@ Shared files (`app.module.ts`, `prisma/seed.ts`, `package.json`, `package-lock.j
 - **Start** by naming the step number, its owner, and its "done when" check. Then `git fetch origin` and confirm every step in its "Needs merged" column is on `origin/main`. If one isn't, say so and stop. If on `main`, `git pull`, then create the step's branch (`a/07-establishments`).
 - **Finish** by running that check, listing the files changed, and flagging any shared file or shared contract touched (section 19.2), so it goes in the pull request's notes for the other developer.
 - Never start the next step unprompted.
+- In the final phase there are no build steps left: each session takes one fix or docs topic on its own `a/fix-<topic>` or `a/docs-<topic>` branch, finishes with `npm run build`, `npm run lint`, `npm test` (and `npm run test:e2e` when behaviour changed), and lists the files changed. Pull request notes say only what the reviewer needs to approve it.
 
 ## Git rules for Claude
 
 - Work only on the current developer's step branch, never on `main`.
-- Commit and push that branch only when the developer asks. Offer to when the step's check passes. Messages start with the step: `Step 9: ...`.
+- Commit and push that branch only when the developer asks. Offer to when the step's check passes. Messages start with the step: `Step 9: ...` (in the final phase, `Fix: ...` or `Docs: ...`).
 - Before a pull request: `git fetch origin && git merge origin/main` (merge, never rebase), then `npm run build`, `npm run lint`, `npm test`.
 - Before every commit, check `git status`. Never stage `.env*`, `uploads/`, `dist/`, `src/generated/`, `graphify-out/`, or `node_modules/`.
-- Never push to `main`, force-push, rebase a pushed branch, merge or approve a pull request, change repository, Render, or Supabase settings, or resolve a conflict in a file the other developer owns. Conflict rules are in section 19.7.
+- Never push to `main`, force-push, rebase a pushed branch, merge or approve a pull request, change repository, Render, or Supabase settings, or resolve a conflict in a file the other developer owns (in the final phase, Dev A may). Conflict rules are in section 19.7.
 - Never write secrets (database URLs, passwords, keys, `JWT_SECRET`) into tracked files, commit messages, pull requests, or chat output.
 
 ## npm scripts

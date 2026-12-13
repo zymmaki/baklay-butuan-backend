@@ -1570,7 +1570,7 @@ Fill in both GitHub usernames before the initial push. Claude identifies the dev
 
 ### 19.2 File ownership
 
-A developer edits only files they own. To change another developer's file, ask them; if it's small and blocking, make it as its own small pull request that the owner reviews.
+During the build (steps 1–13) a developer edits only files they own; the final phase (19.10) lifts this for Dev A. To change another developer's file, ask them; if it's small and blocking, make it as its own small pull request that the owner reviews.
 
 | Owner | Files |
 |---|---|
@@ -1708,3 +1708,14 @@ Both developers use the same `baklay-dev` project at the same time, which works 
 ### 19.9 Changing the spec
 
 `CLAUDE.md` and this file are the contract both Claude Code accounts follow, so they change only through their own pull request (`a/docs-<topic>` or `b/docs-<topic>`) that the other developer approves. Both developers pull `main` afterwards and start a new Claude session so it reads the new rules. When the spec is silent or contradicts itself, the developer asks the other developer, and the decision is written into this file in that pull request.
+
+### 19.10 Final phase (from 2026-12-13)
+
+All 13 build steps (section 14) are merged. From 2026-12-13 until the backend is handed in:
+
+- **Dev A** does every remaining audit, check, and fix across the whole backend, Dev B's files included. The ownership limits in 19.2 and the conflict rule "a file the other developer owns" in 19.7 no longer bind Dev A.
+- **Dev B** only reviews and approves Dev A's pull requests. Branch protection (one approval) is unchanged.
+- Work goes on `a/` branches named by topic, not step: `a/fix-<topic>` (commit and PR titles `Fix: ...`) and `a/docs-<topic>` (`Docs: ...`). One topic per branch and per pull request.
+- Before each pull request: `git fetch origin; git merge origin/main`, then `npm run build`, `npm run lint`, `npm test`, and `npm run test:e2e` when behaviour changed.
+- Pull request notes say what changed and how it was checked, enough for Dev B to approve. They don't hand work to Dev B.
+- Everything else still holds: the locked schema (ground rule 1), Dev A alone running migrations, the secrets rules, and spec changes only through `a/docs-*` pull requests (19.9).
