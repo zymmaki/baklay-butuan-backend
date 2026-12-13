@@ -23,7 +23,8 @@ export const envValidationSchema = Joi.object({
   DIRECT_URL: Joi.string()
     .uri({ scheme: ['postgresql', 'postgres'] })
     .optional(),
-  JWT_SECRET: Joi.string().required(),
+  // HS256 needs at least 256 bits of key; the README's generator gives 96 hex characters.
+  JWT_SECRET: Joi.string().min(32).required(),
   JWT_EXPIRES_IN: Joi.string().required(),
   CORS_ORIGINS: Joi.string().required(),
   STORAGE_DRIVER: Joi.string().valid('local', 'supabase').required(),

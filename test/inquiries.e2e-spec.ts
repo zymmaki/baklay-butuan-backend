@@ -285,6 +285,49 @@ describe('Inquiries (e2e)', () => {
     await messages(client.token, inquiry.inquiry_id, '?limit=101').expect(400);
   });
 
+  it('marks read only the messages it returned, not the rest of the page', async () => {
+    const before = (
+      (await messages(client.token, inquiry.inquiry_id).expect(200))
+        .body as MessagePageJson
+    ).data;
+    const lastSeen = before[before.length - 1].message_id;
+    await post(owner.token, inquiry.inquiry_id, 'We also open at 7 AM.').expect(
+      201,
+    );
+    await post(owner.token, inquiry.inquiry_id, 'Parking is free.').expect(201);
+
+    const firstPage = (
+      await messages(
+        client.token,
+        inquiry.inquiry_id,
+        `?after_message_id=${lastSeen}&limit=1`,
+      ).expect(200)
+    ).body as MessagePageJson;
+    expect(firstPage.data.map((m) => m.message_text)).toEqual([
+      'We also open at 7 AM.',
+    ]);
+    expect(firstPage.meta.has_more).toBe(true);
+
+    // 'Parking is free.' was not returned, so it is still unread.
+    let row = (
+      (await inbox(client.token).expect(200)).body as PageJson<InquiryJson>
+    ).data.find((i) => i.inquiry_id === inquiry.inquiry_id);
+    expect(row?.unread_count).toBe(1);
+
+    const rest = (
+      await messages(
+        client.token,
+        inquiry.inquiry_id,
+        `?after_message_id=${firstPage.data[0].message_id}`,
+      ).expect(200)
+    ).body as MessagePageJson;
+    expect(rest.data.map((m) => m.message_text)).toEqual(['Parking is free.']);
+    row = (
+      (await inbox(client.token).expect(200)).body as PageJson<InquiryJson>
+    ).data.find((i) => i.inquiry_id === inquiry.inquiry_id);
+    expect(row?.unread_count).toBe(0);
+  });
+
   it('403 for a non-participant on every thread route', async () => {
     const id = inquiry.inquiry_id;
     for (const token of [otherClient.token, otherOwner.token]) {
