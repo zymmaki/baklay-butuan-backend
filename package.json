@@ -41,7 +41,6 @@
     "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
-    "file-type": "^16.5.4",
     "helmet": "^9.0.0",
     "joi": "^18.3.2",
     "passport": "^0.7.0",
