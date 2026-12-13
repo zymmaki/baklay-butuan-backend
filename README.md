@@ -159,7 +159,7 @@ Two developers, each with their own Claude Code account; the full rules are SKIL
 
 ## Definition of done (SKILL.md section 16)
 
-Status at step 13. ✅ = verified in code, tests, or the `baklay-dev` database; ☐ = needs a manual check on a platform (Render, Supabase dashboards, the Nuxt repo).
+Status on 2026-12-13. ✅ = verified in code, tests, the databases, or the platform dashboards; ☐ = still open.
 
 - ✅ Columns, types, nullability, constraints, and indexes match section 4 (three CHECKs and all ten indexes present on `baklay-dev`; both UNIQUE pairs enforced, as the e2e 409s show)
 - ✅ No response contains `password_hash`, or another user's email, role, or admin status (global `omit`, mappers, e2e and Postman checks, no Swagger schema exposes it)
@@ -170,8 +170,8 @@ Status at step 13. ✅ = verified in code, tests, or the `baklay-dev` database; 
 - ✅ Swagger shows every endpoint with its DTOs and bearer auth (`test/health.e2e-spec.ts` checks every route of section 6.3)
 - ✅ Schema changes exist only as Prisma migrations (`prisma migrate status`: up to date)
 - ✅ Every error response is `{ status_code, message, timestamp }` and never leaks stack traces or SQL
-- ☐ Uploaded images survive a Render redeploy (Supabase driver active in production)
-- ☐ Supabase Data API is off in both projects (RLS is on for all nine tables on `baklay-dev` and `baklay-prod`; the Data API toggle is a dashboard check)
+- ✅ Uploaded images survive a Render redeploy (Render runs `STORAGE_DRIVER=supabase` with all three `SUPABASE_*` variables set; the public `baklay-images` bucket exists on `baklay-prod`)
+- ✅ Supabase Data API is off in both projects (dashboard check), and RLS is on for all nine tables on `baklay-dev` and `baklay-prod`
 - ✅ `baklay-prod` has only received `migrate deploy`; no developer `.env` points at it (checked 2026-12-13: only `init` in `_prisma_migrations`, `prisma migrate status` up to date, Dev A's `.env` is a different project)
-- ☐ The Nuxt app holds no Supabase key or client; every request goes through the API
+- ☐ The Nuxt app holds no Supabase key or client; every request goes through the API (no Supabase key, client, or committed `.env` on any frontend branch; the frontend still calls a `json-server` mock, so the API half is open until it is wired to `/api`)
 - ✅ Nothing from the out-of-scope list in section 1 has been built
