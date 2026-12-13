@@ -22,3 +22,6 @@ uploads/
 
 # graphify knowledge graph (each developer builds their own)
 graphify-out/
+
+# Local copies of outside documents (specs.md, the ITE 18 paper): never committed
+reference/

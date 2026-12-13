@@ -53,9 +53,27 @@ Shared files (`app.module.ts`, `prisma/seed.ts`, `package.json`, `package-lock.j
 - Work only on the current developer's step branch, never on `main`.
 - Commit and push that branch only when the developer asks. Offer to when the step's check passes. Messages start with the step: `Step 9: ...` (in the final phase, `Fix: ...` or `Docs: ...`).
 - Before a pull request: `git fetch origin && git merge origin/main` (merge, never rebase), then `npm run build`, `npm run lint`, `npm test`.
-- Before every commit, check `git status`. Never stage `.env*`, `uploads/`, `dist/`, `src/generated/`, `graphify-out/`, or `node_modules/`.
+- Before every commit, check `git status`. Never stage `.env*`, `uploads/`, `dist/`, `src/generated/`, `graphify-out/`, `reference/`, or `node_modules/`.
 - Never push to `main`, force-push, rebase a pushed branch, merge or approve a pull request, change repository, Render, or Supabase settings, or resolve a conflict in a file the other developer owns (in the final phase, Dev A may). Conflict rules are in section 19.7.
 - Never write secrets (database URLs, passwords, keys, `JWT_SECRET`) into tracked files, commit messages, pull requests, or chat output.
+
+## Cross-referencing outside documents
+
+Use this when comparing `CLAUDE.md` and `SKILL.md` with documents that live outside the repository, such as `specs.md` or the ITE 18 documentation paper.
+
+**Setup (each developer, once).**
+1. In the project root, create a folder named `reference/`. Git ignores it (`.gitignore`), so nothing in it is ever committed. The repository is public, and the paper may contain names and student details.
+2. Copy the files in: `reference/specs.md`, and the paper as `reference/documentation.pdf`. Export a Word copy to PDF first: Claude reads PDFs directly, and the page numbers stay stable.
+3. Start a new Claude session and ask it to cross-reference `reference/` against `CLAUDE.md` and `SKILL.md`.
+
+**Where to start in SKILL.md.**
+- **Section 17, Alignment with the ITE 18 documentation:** maps the spec to the paper. Start here when comparing with the paper.
+- **Section 13, Nuxt.js integration contract:** the `/api` prefix and the route names the frontend must call. The current frontend still calls a `json-server` mock (`/destinations`, `/savedPlaces`), so differences there are expected until it is connected to `/api`.
+
+**How Claude reports.**
+- Claude lists each difference with the section or page on both sides, and says which side it thinks is right. It does not edit anything to resolve one.
+- The schema (section 4) and the endpoints (section 6.3) are checked against the code by tests. When a document disagrees with them, the code and `SKILL.md` win unless both developers agree otherwise.
+- Agreed changes go through a `docs-*` pull request (SKILL.md section 19.9). Nothing in `reference/` is ever quoted into a commit, issue, or pull request in a way that exposes personal details.
 
 ## npm scripts
 
