@@ -658,7 +658,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 **Endpoints:** `POST /auth/register`, `POST /auth/login`, `GET /auth/me`.
 
 - **Register** takes `RegisterDto` (`full_name`, `email`, `password`, optional `role` = `client` | `establishment`, default `client`). Trim and lowercase the email before saving or comparing. Hash with `bcrypt` at cost 12. Respond `201` with `AuthResponse`. A duplicate email, or an email listed in `ADMIN_EMAILS`, → `409 Email is already registered` (same message), so admin status cannot be claimed by signing up. `admin` is not an accepted `role` value.
-- **Login** loads the user with `omit: { password_hash: false }` and returns one generic `401 Invalid email or password` for an unknown email or a wrong password.
+- **Login** loads the user with `omit: { password_hash: false }` and returns one generic `401 Invalid email or password` for an unknown email or a wrong password. An unknown email still runs one `bcrypt.compare` against a dummy hash, so response time doesn't reveal which emails have accounts.
 - **JWT payload:** `{ sub: user_id, email }`, signed with `JWT_SECRET`, expiry `JWT_EXPIRES_IN` (1 day). No role or admin flag is stored in the token.
 - **Never** return `password_hash`; responses use `UserResponse` (section 6.5).
 - Throttle `/auth/*` at 10 requests per minute per IP (`@Throttle({ default: { limit: 10, ttl: 60_000 } })`); the global default is 100 per minute.
@@ -848,7 +848,7 @@ async update(review_id: number, actor: AuthUser, dto: UpdateReviewDto) {
 | POST | `/api/establishments/:establishment_id/inquiries` | Client | body `CreateInquiryDto` | 201 `Inquiry` (with first message, one transaction) | 403, 404 |
 | GET | `/api/inquiries` | Client, Establishment | query `InquiryQueryDto` | 200 `Paginated<Inquiry>` (newest first) | 403 |
 | GET | `/api/inquiries/:inquiry_id` | Participant | — | 200 `Inquiry` | 403, 404 |
-| GET | `/api/inquiries/:inquiry_id/messages` | Participant | query `MessageQueryDto` | 200 `MessagePage` (ascending); marks the other participant's unread messages in the thread as read | 403, 404 |
+| GET | `/api/inquiries/:inquiry_id/messages` | Participant | query `MessageQueryDto` | 200 `MessagePage` (ascending); marks the other participant's unread messages up to the last one returned as read | 403, 404 |
 | POST | `/api/inquiries/:inquiry_id/messages` | Participant | body `CreateMessageDto` | 201 `InquiryMessage` | 403, 404, 409 inquiry closed |
 | PATCH | `/api/inquiries/:inquiry_id/status` | Participant | body `UpdateInquiryStatusDto` | 200 `Inquiry` | 403, 404 |
 
@@ -1116,7 +1116,7 @@ It accepts English, Filipino, and Cebuano text (Unicode letters). Length limits 
 
 - Only clients open inquiries; the inquiry and its first message are created in one transaction.
 - Both participants can post messages while the inquiry is `open`; posting to a `closed` inquiry → `409`. Either participant may close or reopen it.
-- `GET /inquiries/:id/messages` returns messages with `message_id > after_message_id`, ascending, `limit + 1` fetched to compute `has_more`; then marks the other participant's unread messages in that inquiry as read (`updateMany` where `read_at` is null and `sender_id` ≠ actor).
+- `GET /inquiries/:id/messages` returns messages with `message_id > after_message_id`, ascending, `limit + 1` fetched to compute `has_more`; then marks the other participant's unread messages in that inquiry as read, but only up to the last message returned (`updateMany` where `read_at` is null, `sender_id` ≠ actor and `message_id` ≤ the last returned id, or ≤ `after_message_id` when the page is empty). Messages past the page, or posted after the query, stay unread until a later poll returns them.
 - Chat is REST polling, not real time (section 13). `GET /inquiries` returns `last_message` (one `findMany` with `distinct: ['inquiry_id']`, ordered by `message_id` desc) and `unread_count` (one `groupBy`).
 
 ### 7.7 Data validation matrix (presentation and Postman "Data Validation" folder)
@@ -1154,7 +1154,7 @@ Each row is one Postman request in the "Data Validation" folder and one line of 
 | V27 | Booking date format | DTO | `"booking_date": "12/05/2026"` | 400 |
 | V28 | Party size | DTO + CHECK | `"party_size": 0` | 400 |
 | V29 | End before start | service + CHECK | `end_date` < `booking_date` | 400 |
-| V30 | Invalid transition | service | `completed` → `pending` (or confirm a cancelled booking) | 409 |
+| V30 | Invalid transition | service | cancel a `completed` booking (or confirm a cancelled one); `pending` is not an accepted target, so sending it is a `400` from the DTO | 409 |
 | V31 | Wrong actor | service | client tries to confirm | 403 |
 | V32 | Closed inquiry | service | post a message after closing | 409 |
 | V33 | Image type | multer + magic bytes | upload a `.pdf` renamed `.jpg` | 400 |
@@ -1178,7 +1178,8 @@ if (q.search) {
 }
 if (q.category_id) conds.push(Prisma.sql`e.category_id = ${q.category_id}`);
 const where = conds.length ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
-const having = q.min_rating != null ? Prisma.sql`HAVING COALESCE(AVG(r.rating), 0) >= ${q.min_rating}` : Prisma.empty;
+// Compare the 1-decimal average users see, so a place shown as 4.0 (e.g. 3.96) is in "4+". Sorting keeps the exact average.
+const having = q.min_rating != null ? Prisma.sql`HAVING ROUND(COALESCE(AVG(r.rating), 0), 1) >= ${q.min_rating}` : Prisma.empty;
 const sort = q.sort ?? 'newest';
 const dir = (q.order ?? (sort === 'name' ? 'asc' : 'desc')) === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 const orderBy =
@@ -1267,7 +1268,7 @@ await app.listen(config.get('PORT') ?? 3001, '0.0.0.0');   // Render injects POR
 
 `whitelist: true` strips any property a DTO doesn't declare, which also blocks mass-assignment attempts such as `is_admin` or `owner_user_id` in a body. `RegisterDto` declares `role` but only accepts `client` or `establishment`.
 
-**Global exception filter.** One consistent error shape, `{ status_code, message, timestamp }`; stack traces and database errors never reach the client. Services translate expected Prisma errors (section 4.6); the filter maps any that slip through generically and answers everything else with a logged, generic `500`.
+**Global exception filter.** One consistent error shape, `{ status_code, message, timestamp }`; stack traces and database errors never reach the client. Services translate expected Prisma errors (section 4.6); the filter maps any that slip through generically and answers everything else with a logged, generic `500`. Two additions keep client mistakes out of the `500` path: a `413` is answered as `400` (an image over 5 MB from Multer: `Each image must be 5 MB or smaller`; a JSON body over the parser limit: `Request body is too large`), and the body parser's own errors (http-errors with a 4xx `status` and `expose: true`, such as malformed JSON) keep their status and message.
 
 ```ts
 import { Prisma } from '../../generated/prisma/client';
@@ -1354,7 +1355,7 @@ Validated at startup with Joi in `src/config/env.validation.ts` (`ConfigModule.f
 | `PORT` | optional (Render injects it) | `3001` | `main.ts` | no |
 | `DATABASE_URL` | dev + prod | `postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres?pgbouncer=true` | PrismaService | yes |
 | `DIRECT_URL` | dev + prod (CLI) | `postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres` | `prisma.config.ts`, `prisma/seed.ts` (optional in the app's Joi schema) | yes |
-| `JWT_SECRET` | dev + prod | 64+ random characters | JwtModule, JwtStrategy | yes |
+| `JWT_SECRET` | dev + prod | 64+ random characters (startup rejects fewer than 32) | JwtModule, JwtStrategy | yes |
 | `JWT_EXPIRES_IN` | dev + prod | `1d` | JwtModule | no |
 | `CORS_ORIGINS` | dev + prod | `http://localhost:3000` (comma-separated; `https://` origins in production) | `main.ts` | no |
 | `PUBLIC_BASE_URL` | when `STORAGE_DRIVER=local` | `http://localhost:3001` | AssetUrlService | no |
