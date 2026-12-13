@@ -6,6 +6,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import { randomUUID } from 'crypto';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { AssetUrlService } from '../../common/storage/asset-url.service';
 import { isPrismaError } from '../../common/utils/prisma-errors';
@@ -31,6 +32,8 @@ import { JwtPayload } from './jwt.strategy';
 @Injectable()
 export class AuthService {
   private readonly adminEmails: string[];
+  /** Hash of a random secret at the real cost; compared on unknown-email logins. */
+  private readonly dummyHash = bcrypt.hash(randomUUID(), BCRYPT_COST);
 
   constructor(
     private readonly prisma: PrismaService,
@@ -75,7 +78,13 @@ export class AuthService {
       where: { email: dto.email },
       omit: { password_hash: false },
     });
-    if (!user || !(await bcrypt.compare(dto.password, user.password_hash))) {
+    // Always run one bcrypt compare, even for an unknown email, so the
+    // response time doesn't reveal which emails have accounts.
+    const matches = await bcrypt.compare(
+      dto.password,
+      user?.password_hash ?? (await this.dummyHash),
+    );
+    if (!user || !matches) {
       throw new UnauthorizedException(INVALID_LOGIN_MESSAGE);
     }
     return this.toAuthResponse(user);

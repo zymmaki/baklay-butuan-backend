@@ -131,8 +131,20 @@ export class InquiriesService {
     const has_more = rows.length > query.limit;
     const page = has_more ? rows.slice(0, query.limit) : rows;
 
+    // Mark read only what the caller has now seen: everything up to the last
+    // message returned (or up to after_message_id when nothing new came back).
+    // Messages past this page, or posted since the query above, stay unread
+    // until a later poll returns them.
+    const seenUpTo = page.length
+      ? page[page.length - 1].message_id
+      : query.after_message_id;
     await this.prisma.inquiryMessage.updateMany({
-      where: { inquiry_id, read_at: null, sender_id: { not: actor.user_id } },
+      where: {
+        inquiry_id,
+        message_id: { lte: seenUpTo },
+        read_at: null,
+        sender_id: { not: actor.user_id },
+      },
       data: { read_at: new Date() },
     });
 
