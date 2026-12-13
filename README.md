@@ -152,7 +152,8 @@ Two developers, each with their own Claude Code account; the full rules are SKIL
 - One build step per branch (`a/07-establishments`, `b/10-bookings`) and one pull request per step, titled `Step N: ...`.
 - Before opening a pull request: `git fetch origin && git merge origin/main` (merge, never rebase), then `npm run build`, `npm run lint`, `npm test`.
 - `main` is protected: one approval from the other developer, squash merge, no direct pushes or force-pushes.
-- Edit only your own files. Shared files (`app.module.ts`, `prisma/seed.ts`, `package.json`) take one added line or function per step, and on a conflict you keep both sides. `package-lock.json` conflicts: `git checkout origin/main -- package-lock.json && npm install`.
+- Final phase (from 2026-12-13): all 13 steps are merged. Dev A makes every remaining fix, across all modules, on `a/fix-*` and `a/docs-*` branches; Dev B reviews and approves (SKILL.md section 19.10).
+- During the build, edit only your own files. Shared files (`app.module.ts`, `prisma/seed.ts`, `package.json`) take one added line or function per step, and on a conflict you keep both sides. `package-lock.json` conflicts: `git checkout origin/main -- package-lock.json && npm install`.
 - Test data on the shared `baklay-dev` database is tagged `a.*@example.com` / `b.*@example.com`, with listings named `A test ...` / `B test ...`.
 - Never commit `.env*`, `uploads/`, `dist/`, `src/generated/`, or `graphify-out/`.
 
@@ -170,7 +171,7 @@ Status at step 13. ✅ = verified in code, tests, or the `baklay-dev` database; 
 - ✅ Schema changes exist only as Prisma migrations (`prisma migrate status`: up to date)
 - ✅ Every error response is `{ status_code, message, timestamp }` and never leaks stack traces or SQL
 - ☐ Uploaded images survive a Render redeploy (Supabase driver active in production)
-- ☐ Supabase Data API is off in both projects (RLS is on for all nine tables on `baklay-dev`; check `baklay-prod`)
-- ☐ `baklay-prod` has only received `migrate deploy`; no developer `.env` points at it
+- ☐ Supabase Data API is off in both projects (RLS is on for all nine tables on `baklay-dev` and `baklay-prod`; the Data API toggle is a dashboard check)
+- ✅ `baklay-prod` has only received `migrate deploy`; no developer `.env` points at it (checked 2026-12-13: only `init` in `_prisma_migrations`, `prisma migrate status` up to date, Dev A's `.env` is a different project)
 - ☐ The Nuxt app holds no Supabase key or client; every request goes through the API
 - ✅ Nothing from the out-of-scope list in section 1 has been built
